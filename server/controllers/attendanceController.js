@@ -5,6 +5,10 @@ import { AppError } from '../utils/appError.js';
 import { decryptFaceDescriptor } from '../utils/encryption.js';
 import { runAutoCheckoutJob } from '../services/autoCheckoutService.js';
 
+// Face-api descriptors can vary with camera, lighting, and pose. Keep this
+// consistent with the CEO login verifier while allowing normal scan variation.
+const FACE_MATCH_THRESHOLD = 0.45;
+
 // Get today's start and end date in IST (Asia/Kolkata timezone)
 const getTodayDateRange = () => {
   const now = new Date();
@@ -101,14 +105,12 @@ const verifyUserFaceDescriptor = (user, submittedDescriptor) => {
   const distance = calculateEuclideanDistance(storedDescriptor, submittedDescriptor);
   console.log(`[Face Verification] User: ${user.email}, Role: ${user.role}, Distance: ${distance.toFixed(4)}`);
   
-  // ULTRA-STRICT threshold: 0.30 (prevents unauthorized similar-face access)
-  // This ensures only the registered user can clock in, no false positives
-  if (isNaN(distance) || distance > 0.30) {
-    console.log(`[Face Verification FAILED] Distance ${distance.toFixed(4)} exceeds threshold 0.30`);
+  if (isNaN(distance) || distance > FACE_MATCH_THRESHOLD) {
+    console.log(`[Face Verification FAILED] Distance ${distance.toFixed(4)} exceeds threshold ${FACE_MATCH_THRESHOLD}`);
     return { valid: false, message: 'Face verification failed! Face does not match the registered profile. Please use your own registered face.' };
   }
   
-  console.log(`[Face Verification SUCCESS] Distance ${distance.toFixed(4)} within threshold 0.30`);
+  console.log(`[Face Verification SUCCESS] Distance ${distance.toFixed(4)} within threshold ${FACE_MATCH_THRESHOLD}`);
   return { valid: true, distance };
 };
 
