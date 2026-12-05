@@ -409,7 +409,22 @@ export const deleteEmployee = asyncHandler(async (req, res, next) => {
   });
 });
 
-// Register or Update Face Lock Descriptor (CEO & HR Access Only)
+const isExecutiveFaceProfile = (employee) => (
+  employee.role === 'CEO' ||
+  employee.email === 'albansanthosh@enterprise.com' ||
+  employee.email === 'ceo@enterprise.com' ||
+  employee.employeeId === 'EMP001'
+);
+
+const ensureFaceLockAccess = (employee, req, next) => {
+  if (isExecutiveFaceProfile(employee) && req.user.role !== 'CEO') {
+    next(new AppError('Only the CEO can manage the executive face profile.', 403));
+    return false;
+  }
+  return true;
+};
+
+// Admin and HR may manage non-executive face profiles; CEO may manage all.
 export const registerFaceLock = asyncHandler(async (req, res, next) => {
   const { faceDescriptor } = req.body;
   const { id } = req.params;
@@ -422,6 +437,7 @@ export const registerFaceLock = asyncHandler(async (req, res, next) => {
   if (!employee || employee.isDeleted) {
     return next(new AppError('Employee not found.', 404));
   }
+  if (!ensureFaceLockAccess(employee, req, next)) return;
 
   // Encrypt face descriptor before saving
   const encryptedDescriptor = encryptFaceDescriptor(faceDescriptor);
@@ -453,7 +469,7 @@ export const registerFaceLock = asyncHandler(async (req, res, next) => {
   });
 });
 
-// Reset / Remove Face Lock (CEO & HR Access Only)
+// Reset / Remove Face Lock (CEO only)
 export const removeFaceLock = asyncHandler(async (req, res, next) => {
   const { id } = req.params;
 
@@ -461,6 +477,7 @@ export const removeFaceLock = asyncHandler(async (req, res, next) => {
   if (!employee || employee.isDeleted) {
     return next(new AppError('Employee not found.', 404));
   }
+  if (!ensureFaceLockAccess(employee, req, next)) return;
 
   employee.faceDescriptor = '';
   employee.isFaceRegistered = false;

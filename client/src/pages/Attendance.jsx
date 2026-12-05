@@ -2162,6 +2162,7 @@ export const Attendance = () => {
           setPendingClockAction(null);
         }}
         mode="verify"
+        liveVerification
         employeeName={user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : ''}
         employeeId={user?.email}
         onCaptureSuccess={handleFaceVerificationSuccess}

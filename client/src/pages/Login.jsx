@@ -764,6 +764,8 @@ export const Login = () => {
         isOpen={isFaceVerifyModalOpen}
         onClose={() => setIsFaceVerifyModalOpen(false)}
         mode="verify"
+        liveVerification
+        verifyOnCapture
         employeeName={pendingCeoUser || 'Executive CEO'}
         employeeId="CEO Face ID Login"
         onCaptureSuccess={handleFaceVerifySuccess}

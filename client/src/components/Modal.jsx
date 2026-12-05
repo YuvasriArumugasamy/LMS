@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 
-export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-xl', overflowHidden = false, hideCloseButton = false }) => {
+export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-xl', overflowHidden = false, fitViewport = false, hideCloseButton = false }) => {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
@@ -37,8 +37,8 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-xl',
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className={`relative w-full ${maxWidth} bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-6 z-[9999] flex flex-col shrink-0 my-auto ${
-              overflowHidden ? 'overflow-hidden max-h-none h-auto' : 'max-h-[92vh] sm:max-h-[90vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none]'
+            className={`relative w-full ${maxWidth} bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 ${fitViewport ? 'p-3 sm:p-4' : 'p-3.5 sm:p-6'} z-[9999] flex flex-col shrink-0 my-auto ${
+              fitViewport ? 'max-h-[calc(100dvh_-_1rem)] overflow-hidden' : overflowHidden ? 'overflow-hidden max-h-none h-auto' : 'max-h-[92vh] sm:max-h-[90vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none]'
             }`}
           >
             {/* Header with Title or Floating Close X Button */}
@@ -68,7 +68,7 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-xl',
             )}
 
             {/* Scrollable Modal Body */}
-            <div className="mt-3 sm:mt-4 flex-1 overflow-y-auto pr-1 pb-4 [&::-webkit-scrollbar]:hidden scrollbar-width-none">
+            <div className={fitViewport ? 'mt-2 sm:mt-3 flex-1 min-h-0 overflow-hidden pr-0 pb-0' : 'mt-3 sm:mt-4 flex-1 overflow-y-auto pr-1 pb-4 [&::-webkit-scrollbar]:hidden scrollbar-width-none'}>
               {children}
             </div>
           </motion.div>

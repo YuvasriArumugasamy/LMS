@@ -47,10 +47,11 @@ export const EmployeeDetailsModal = ({
   // - Admin and HR can edit ONLY Employee and Team Lead accounts (never CEO).
   const canEditEmployee = isLoggedInCEO || (isAdminOrHR && !isTargetCEO && isTargetEmployeeOrTL);
 
-  // Strictly CEO only for Delete, Status toggle, and Face Lock
+  // CEO can manage any face lock. Admin and HR can manage face locks for
+  // non-CEO accounts; executive face credentials remain CEO-controlled.
   const canDeleteEmployee = isLoggedInCEO;
   const canToggleStatus = isLoggedInCEO;
-  const canManageFaceLock = isLoggedInCEO;
+  const canManageFaceLock = isLoggedInCEO || (isAdminOrHR && !isTargetCEO);
 
   // Debug: Log props when modal opens
   useEffect(() => {
@@ -330,9 +331,13 @@ export const EmployeeDetailsModal = ({
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
                   {employee.role === 'CEO'
                     ? (employee.isFaceRegistered ? 'Executive Account — Live AI facial scan required on every login.' : 'Executive Account — Register face to activate mandatory Face ID login protection.')
+                    : employee.isFaceRegistered && canManageFaceLock
+                    ? 'Admin and HR can change this employee\'s registered face profile.'
                     : employee.isFaceRegistered
                     ? 'Employee must scan face for attendance login/logout.'
-                    : 'Only CEO and HR have permission to capture and set Face Lock.'}
+                    : canManageFaceLock
+                    ? 'Admin and HR can set or change this employee face profile.'
+                    : 'Only the CEO can manage the executive face profile.'}
                 </p>
               </div>
             </div>
@@ -344,10 +349,10 @@ export const EmployeeDetailsModal = ({
                 className="px-3.5 py-2 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-md shadow-purple-500/25 flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98]"
               >
                 <Camera className="w-4 h-4" />
-                <span>{employee.isFaceRegistered ? (employee.role === 'CEO' ? 'Re-enroll CEO Face' : 'Re-enroll Face') : (employee.role === 'CEO' ? 'Set CEO Face ID' : 'Set Face Lock')}</span>
+                <span>{employee.isFaceRegistered ? (employee.role === 'CEO' ? 'Re-enroll CEO Face' : 'Change Face') : (employee.role === 'CEO' ? 'Set CEO Face ID' : 'Set Face Lock')}</span>
               </button>
 
-              {employee.isFaceRegistered && (
+              {employee.isFaceRegistered && isLoggedInCEO && (
                 <button
                   type="button"
                   onClick={handleRemoveFaceLock}

@@ -10,6 +10,39 @@ import { encryptFaceDescriptor, decryptFaceDescriptor } from '../utils/encryptio
 
 const FACE_MATCH_THRESHOLD = 0.45;
 
+export const verifyOwnFace = asyncHandler(async (req, res, next) => {
+  const { faceDescriptor } = req.body;
+  if (!Array.isArray(faceDescriptor) || faceDescriptor.length !== 128 || !faceDescriptor.every(Number.isFinite)) {
+    return next(new AppError('Valid face scan descriptor required.', 400));
+  }
+
+  const user = req.user;
+  if (!user.isFaceRegistered || !user.faceDescriptor) {
+    return next(new AppError('Face Lock is not registered for this account.', 409));
+  }
+
+  let storedDescriptor;
+  try {
+    storedDescriptor = decryptFaceDescriptor(user.faceDescriptor);
+  } catch (error) {
+    console.error(`[Face Verification] Could not decrypt descriptor for ${user.email}:`, error.message);
+    return next(new AppError('Face Lock data is unavailable. Please contact your administrator.', 500));
+  }
+
+  if (!Array.isArray(storedDescriptor) || storedDescriptor.length !== 128) {
+    return next(new AppError('Face Lock data is unavailable. Please contact your administrator.', 500));
+  }
+
+  const distance = Math.sqrt(faceDescriptor.reduce((sum, value, index) => (
+    sum + Math.pow(value - storedDescriptor[index], 2)
+  ), 0));
+
+  res.status(200).json({
+    status: 'success',
+    data: { verified: Number.isFinite(distance) && distance <= FACE_MATCH_THRESHOLD }
+  });
+});
+
 export const login = asyncHandler(async (req, res, next) => {
   const { email, password } = req.body;
 
@@ -36,7 +69,7 @@ export const login = asyncHandler(async (req, res, next) => {
     ],
     isDeleted: false
   })
-    .select('+password')
+    .select('+password +faceDescriptor')
     .populate('department', 'name code')
     .populate('designation', 'name code')
     .populate('reportingManager', 'firstName lastName email');
@@ -57,7 +90,7 @@ export const login = asyncHandler(async (req, res, next) => {
       ],
       isDeleted: false
     })
-      .select('+password')
+      .select('+password +faceDescriptor')
       .populate('department', 'name code')
       .populate('designation', 'name code')
       .populate('reportingManager', 'firstName lastName email');
@@ -73,7 +106,7 @@ export const login = asyncHandler(async (req, res, next) => {
       ],
       isDeleted: false
     })
-      .select('+password')
+      .select('+password +faceDescriptor')
       .populate('department', 'name code')
       .populate('designation', 'name code')
       .populate('reportingManager', 'firstName lastName email');
@@ -111,15 +144,13 @@ export const login = asyncHandler(async (req, res, next) => {
       });
     }
 
-    // Retrieve encrypted face descriptor
-    const userWithFace = await User.findById(user._id).select('+faceDescriptor');
-    if (!userWithFace?.faceDescriptor) {
+    if (!user.faceDescriptor) {
       return next(new AppError('Face Lock data not found or corrupted. Please contact administration.', 400));
     }
 
     let storedDescriptor;
     try {
-      storedDescriptor = decryptFaceDescriptor(userWithFace.faceDescriptor);
+      storedDescriptor = decryptFaceDescriptor(user.faceDescriptor);
     } catch (e) {
       return next(new AppError('Failed to decrypt biometric credentials.', 500));
     }
@@ -181,6 +212,7 @@ export const login = asyncHandler(async (req, res, next) => {
 
   const userData = typeof user.toObject === 'function' ? user.toObject() : { ...user };
   delete userData.password;
+  delete userData.faceDescriptor;
 
   res.status(200).json({
     status: 'success',

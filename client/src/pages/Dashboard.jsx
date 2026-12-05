@@ -945,6 +945,7 @@ export const Dashboard = () => {
           setPendingClockAction(null);
         }}
         mode="verify"
+        liveVerification
         employeeName={user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : ''}
         employeeId={user?.email}
         onCaptureSuccess={handleFaceVerificationSuccess}

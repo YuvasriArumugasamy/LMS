@@ -11,7 +11,8 @@ import {
   changePassword,
   logout,
   registerOwnFace,
-  removeOwnFace
+  removeOwnFace,
+  verifyOwnFace
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
@@ -41,6 +42,17 @@ const forgotPasswordLimiter = rateLimit({
   legacyHeaders: false
 });
 
+const faceVerifyLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: {
+    status: 'fail',
+    message: 'Too many face verification attempts. Please try again shortly.'
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 router.post('/login', loginLimiter, login);
 router.post('/logout', protect, logout);
 // Forgot password routes disabled - Contact HR/Admin for password reset
@@ -53,5 +65,6 @@ router.put('/profile', protect, updateProfile);
 router.put('/change-password', protect, changePassword);
 router.post('/register-face', protect, registerOwnFace);
 router.delete('/remove-face', protect, removeOwnFace);
+router.post('/verify-face', faceVerifyLimiter, protect, verifyOwnFace);
 
 export default router;
