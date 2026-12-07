@@ -152,46 +152,32 @@ export const FaceCameraModal = ({
     context.clearRect(0, 0, width, height);
     if (!landmarks?.length) return;
 
-    // Face-api landmarks are pixel coordinates; use the jaw points as the
-    // outline and draw the mesh from the same detection used for verification.
-    const oval = landmarks.slice(0, 17);
-    if (oval.length < 10) return;
-    const bounds = oval.reduce((box, point) => ({
+    // Use the full 68-point face shape. The jaw points alone cover only the
+    // lower half of the face, which made the mesh sit over the nose and mouth.
+    const validLandmarks = landmarks.filter((point) => (
+      point && Number.isFinite(point.x) && Number.isFinite(point.y)
+    ));
+    if (validLandmarks.length < 30) return;
+    const bounds = validLandmarks.reduce((box, point) => ({
       minX: Math.min(box.minX, point.x), maxX: Math.max(box.maxX, point.x),
       minY: Math.min(box.minY, point.y), maxY: Math.max(box.maxY, point.y)
-    }), { minX: 1, maxX: 0, minY: 1, maxY: 0 });
-    const faceWidth = bounds.maxX - bounds.minX;
+    }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
     const faceHeight = bounds.maxY - bounds.minY;
-    const centerX = (bounds.minX + bounds.maxX) / 2;
-    const used = new Set();
-    const meshPoints = [];
-    const rows = 6;
-    const columns = 5;
-    const xOffsets = [-1, -0.5, 0, 0.5, 1];
+    if (faceHeight <= 0) return;
 
-    for (let row = 0; row < rows; row += 1) {
-      const yRatio = 0.06 + (row / (rows - 1)) * 0.88;
-      const rowHalfWidth = 0.4 + 0.08 * Math.sin(Math.PI * yRatio);
-      for (let column = 0; column < columns; column += 1) {
-        const targetX = centerX + xOffsets[column] * faceWidth * rowHalfWidth;
-        const targetY = bounds.minY + yRatio * faceHeight;
-        let bestIndex = -1;
-        let bestDistance = Infinity;
-        landmarks.forEach((point, index) => {
-          if (!point || used.has(index)) return;
-          const dx = (point.x - targetX) / faceWidth;
-          const dy = (point.y - targetY) / faceHeight;
-          const distance = dx * dx + dy * dy;
-          if (distance < bestDistance) {
-            bestIndex = index;
-            bestDistance = distance;
-          }
+    const meshPoints = validLandmarks.map((point) => ({ x: point.x * width, y: point.y * height }));
+    const leftBrow = landmarks[17];
+    const rightBrow = landmarks[26];
+    if (leftBrow && rightBrow) {
+      // face-api's 68 landmarks stop at the eyebrows. Add a curved forehead
+      // edge so the mesh follows the full visible face instead of ending there.
+      for (let step = 1; step < 8; step += 1) {
+        const t = step / 8;
+        const arch = Math.sin(Math.PI * t) * faceHeight * 0.32;
+        meshPoints.push({
+          x: (leftBrow.x + (rightBrow.x - leftBrow.x) * t) * width,
+          y: (leftBrow.y + (rightBrow.y - leftBrow.y) * t - arch) * height
         });
-        if (bestIndex >= 0) {
-          used.add(bestIndex);
-          const point = landmarks[bestIndex];
-          meshPoints.push({ x: point.x * width, y: point.y * height });
-        }
       }
     }
 
@@ -454,7 +440,7 @@ export const FaceCameraModal = ({
             // Track the open-eye baseline upward only. Adapting downward on
             // every frame makes the baseline follow a closing eyelid, so a
             // real blink can never cross the closed-eye threshold.
-            if (!isEyeClosedRef.current && avgEAR > 0.12) {
+            if (!isEyeClosedRef.current && avgEAR > 0.06) {
               const stableEAR = Math.min(avgEAR, 0.45);
               maxEARRef.current = Math.max(
                 maxEARRef.current,
@@ -462,8 +448,8 @@ export const FaceCameraModal = ({
               );
             }
 
-            const BLINK_THRESHOLD = maxEARRef.current * 0.9;
-            const BLINK_CLOSED_THRESHOLD = maxEARRef.current * 0.82;
+            const BLINK_THRESHOLD = maxEARRef.current * 0.8;
+            const BLINK_CLOSED_THRESHOLD = maxEARRef.current * 0.7;
             const eyesAreOpen = avgEAR >= BLINK_THRESHOLD;
             const eyesAreClosed = avgEAR <= BLINK_CLOSED_THRESHOLD;
 
@@ -491,7 +477,7 @@ export const FaceCameraModal = ({
             } else if (
               eyesAreClosed &&
               distanceStatus === 'perfect' &&
-              openEyeFramesRef.current >= 2
+              openEyeFramesRef.current >= 1
             ) {
               // Eyes are definitely closed
               isEyeClosedRef.current = true;

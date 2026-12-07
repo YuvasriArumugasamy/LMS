@@ -6,8 +6,7 @@ import {
   approveLeave,
   rejectLeave,
   cancelLeave,
-  getLeaveBalances,
-  clearAllLeaveRequestsAdmin
+  getLeaveBalances
 } from '../controllers/leaveRequestController.js';
 import { protect, restrictTo } from '../middleware/authMiddleware.js';
 import { leaveApplicationLimiter } from '../middleware/rateLimiters.js';
@@ -16,7 +15,6 @@ const router = express.Router();
 
 router.use(protect);
 
-router.delete('/clear-all', restrictTo('CEO', 'ADMIN'), clearAllLeaveRequestsAdmin);
 router.get('/', getLeaveRequests);
 router.get('/balance', getLeaveBalances);
 router.get('/:id', getLeaveRequestById);

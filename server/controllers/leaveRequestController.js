@@ -101,7 +101,6 @@ export const getLeaveRequests = asyncHandler(async (req, res, next) => {
     }
   });
 });
-
 export const getLeaveRequestById = asyncHandler(async (req, res, next) => {
   const leave = await LeaveRequest.findById(req.params.id)
     .populate('user', 'firstName lastName email employeeId profileImage department designation reportingManager')
@@ -348,7 +347,19 @@ export const approveLeave = asyncHandler(async (req, res, next) => {
       leave.user.reportingManager._id?.toString() === req.user._id.toString()
     );
 
-    if (leave.status === 'PENDING' || leave.status === 'ESCALATED_TO_HR') {
+    if (leave.status === 'ESCALATED_TO_HR') {
+      if (reviewerRole !== 'HR') {
+        return next(new AppError('This escalated emergency leave request requires HR approval.', 403));
+      }
+      leave.status = 'HR_APPROVED';
+      leave.approvalFlow.push({
+        reviewer: req.user._id,
+        reviewerRole: 'HR',
+        action: 'HR_APPROVE',
+        comments: comments || 'Approved by HR after emergency escalation. Pending Admin approval.',
+        timestamp: now
+      });
+    } else if (leave.status === 'PENDING') {
       if (!['TEAM_LEAD', 'CEO'].includes(reviewerRole) && !isDirectManager) {
         return next(new AppError('Employee leave request requires TL (Manager) approval first.', 403));
       }
@@ -577,7 +588,8 @@ export const rejectLeave = asyncHandler(async (req, res, next) => {
 
   const allowedReviewerForCurrentStep = reviewerRole === 'CEO'
     || (applicantRole === 'EMPLOYEE' && (
-      (['PENDING', 'ESCALATED_TO_HR'].includes(leave.status) && (reviewerRole === 'TEAM_LEAD' || isDirectManager))
+      (leave.status === 'PENDING' && (reviewerRole === 'TEAM_LEAD' || isDirectManager))
+      || (leave.status === 'ESCALATED_TO_HR' && reviewerRole === 'HR')
       || (leave.status === 'TEAM_LEAD_APPROVED' && (reviewerRole === 'HR' || isDirectManager))
       || (leave.status === 'HR_APPROVED' && reviewerRole === 'ADMIN')
     ))
@@ -811,31 +823,4 @@ export const getLeaveBalances = asyncHandler(async (req, res, next) => {
   }
 
   res.status(200).json({ status: 'success', data: { balance } });
-});
-
-export const clearAllLeaveRequestsAdmin = asyncHandler(async (req, res, next) => {
-  if (!['CEO', 'ADMIN'].includes(req.user.role)) {
-    return next(new AppError('Only CEO and Admin can clear leave requests.', 403));
-  }
-
-  const result = await LeaveRequest.deleteMany({});
-  await Notification.deleteMany({ type: { $regex: /^LEAVE_/i } });
-
-  // Reset leave balances for all users
-  const balances = await LeaveBalance.find();
-  for (const bal of balances) {
-    if (bal.allocations) {
-      for (const alloc of bal.allocations) {
-        alloc.used = 0;
-        alloc.pending = 0;
-        alloc.remaining = alloc.total || 12;
-      }
-      await bal.save();
-    }
-  }
-
-  res.status(200).json({
-    status: 'success',
-    message: `Successfully cleared ${result.deletedCount || 0} test leave requests and reset balances.`
-  });
 });

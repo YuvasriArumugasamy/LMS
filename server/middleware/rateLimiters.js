@@ -3,7 +3,7 @@
  * Prevents DoS attacks and spam
  */
 
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import rateLimit from 'express-rate-limit';
 
 // General POST endpoint rate limiter (5 requests per minute)
 export const postEndpointLimiter = rateLimit({
@@ -40,9 +40,10 @@ export const attendanceLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => req.user?._id
-    ? `${req.user._id}:${req.baseUrl}${req.route?.path || ''}`
-    : ipKeyGenerator(req.ip)
+  // This limiter runs after `protect` on every clock route, so key by the
+  // authenticated user and action. Avoid an IP fallback that this installed
+  // express-rate-limit version does not export a helper for.
+  keyGenerator: (req) => `${req.user._id}:${req.baseUrl}${req.route?.path || ''}`
 });
 
 // Daily report submission rate limiter (3 per 5 minutes)
