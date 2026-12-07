@@ -30,16 +30,18 @@ export const leaveApplicationLimiter = rateLimit({
   legacyHeaders: false
 });
 
-// Attendance clock-in/out rate limiter (2 per minute)
+// Attendance clock-in/out rate limiter (10 failed attempts per minute per user/action)
 export const attendanceLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 2,
+  max: 10,
   message: {
     status: 'fail',
     message: 'Too many attendance actions. Please wait before trying again.'
   },
   standardHeaders: true,
   legacyHeaders: false,
+  // Successful attendance actions should not reduce the user's retry allowance.
+  skipSuccessfulRequests: true,
   // This limiter runs after `protect` on every clock route, so key by the
   // authenticated user and action. Avoid an IP fallback that this installed
   // express-rate-limit version does not export a helper for.
