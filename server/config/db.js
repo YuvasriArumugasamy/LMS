@@ -31,22 +31,6 @@ export const connectDB = async () => {
     .then(async (conn) => {
       isConnected = true;
       connectionPromise = null;
-      try {
-        // Older app versions stored a readable password copy beside the
-        // bcrypt hash. Remove only those redundant copies; retain the hash.
-        const cleanup = await conn.connection.db.collection('users').updateMany(
-          {
-            plainPassword: { $exists: true },
-            password: { $exists: true, $type: 'string' }
-          },
-          { $unset: { plainPassword: '' } }
-        );
-        if (cleanup.modifiedCount > 0) {
-          console.warn(`[Security Migration] Removed ${cleanup.modifiedCount} redundant plaintext password copies.`);
-        }
-      } catch (cleanupError) {
-        console.error('[Security Migration] Could not remove legacy plaintext password copies:', cleanupError.message);
-      }
       console.log(`[MongoDB] Connected: ${conn.connection.host}`);
     })
     .catch((error) => {
