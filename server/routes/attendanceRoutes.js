@@ -12,7 +12,6 @@ import {
   forceCheckOut
 } from '../controllers/attendanceController.js';
 import { protect, restrictTo } from '../middleware/authMiddleware.js';
-import { attendanceLimiter } from '../middleware/rateLimiters.js';
 import { runAutoCheckoutJob } from '../services/autoCheckoutService.js';
 
 const router = express.Router();
@@ -40,10 +39,10 @@ router.get('/auto-checkout-cron', async (req, res) => {
 
 router.use(protect);
 
-router.post('/clock-in', attendanceLimiter, clockIn);
-router.post('/clock-out', attendanceLimiter, clockOut);
-router.post('/lunch-out', attendanceLimiter, lunchOut);
-router.post('/lunch-in', attendanceLimiter, lunchIn);
+router.post('/clock-in', clockIn);
+router.post('/clock-out', clockOut);
+router.post('/lunch-out', lunchOut);
+router.post('/lunch-in', lunchIn);
 router.get('/today', getTodayAttendance);
 router.get('/logs', getAttendanceLogs);
 router.get('/live-status', restrictTo('CEO', 'ADMIN', 'HR', 'TEAM_LEAD'), getLiveStatus);
