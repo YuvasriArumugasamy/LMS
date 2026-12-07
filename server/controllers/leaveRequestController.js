@@ -53,6 +53,10 @@ export const getLeaveRequests = asyncHandler(async (req, res, next) => {
       // Already has $or for TEAM_LEAD — combine with search
       query.$and = [{ $or: query.$or }, { user: { $in: matchIds } }];
       delete query.$or;
+    } else if (query.user) {
+      // Keep an existing owner/team/admin user scope while applying search.
+      query.$and = [{ user: query.user }, { user: { $in: matchIds } }];
+      delete query.user;
     } else {
       query.user = { $in: matchIds };
     }
