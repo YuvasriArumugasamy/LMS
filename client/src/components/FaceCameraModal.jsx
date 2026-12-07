@@ -437,19 +437,18 @@ export const FaceCameraModal = ({
             const rightEAR = calculateEAR(rightEye);
             const avgEAR = (leftEAR + rightEAR) / 2;
 
-            // Track the open-eye baseline upward only. Adapting downward on
-            // every frame makes the baseline follow a closing eyelid, so a
-            // real blink can never cross the closed-eye threshold.
+            // Calibrate the open-eye baseline quickly, but never let a closing
+            // eyelid pull it down while we are waiting for the blink to finish.
             if (!isEyeClosedRef.current && avgEAR > 0.06) {
               const stableEAR = Math.min(avgEAR, 0.45);
               maxEARRef.current = Math.max(
                 maxEARRef.current,
-                maxEARRef.current * 0.9 + stableEAR * 0.1
+                maxEARRef.current * 0.7 + stableEAR * 0.3
               );
             }
 
-            const BLINK_THRESHOLD = maxEARRef.current * 0.8;
-            const BLINK_CLOSED_THRESHOLD = maxEARRef.current * 0.7;
+            const BLINK_THRESHOLD = maxEARRef.current * 0.85;
+            const BLINK_CLOSED_THRESHOLD = maxEARRef.current * 0.8;
             const eyesAreOpen = avgEAR >= BLINK_THRESHOLD;
             const eyesAreClosed = avgEAR <= BLINK_CLOSED_THRESHOLD;
 
