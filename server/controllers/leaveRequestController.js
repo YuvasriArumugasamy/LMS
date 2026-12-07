@@ -104,11 +104,20 @@ export const getLeaveRequests = asyncHandler(async (req, res, next) => {
 
 export const getLeaveRequestById = asyncHandler(async (req, res, next) => {
   const leave = await LeaveRequest.findById(req.params.id)
-    .populate('user', 'firstName lastName email employeeId profileImage department designation')
+    .populate('user', 'firstName lastName email employeeId profileImage department designation reportingManager')
     .populate('leaveType', 'name code colorBadge')
     .populate('approvalFlow.reviewer', 'firstName lastName role');
 
   if (!leave || leave.isDeleted) return next(new AppError('Leave request not found.', 404));
+
+  const isPrivilegedReviewer = ['CEO', 'ADMIN', 'HR'].includes(req.user.role);
+  const isOwner = leave.user?._id?.toString() === req.user._id.toString();
+  const reportingManagerId = leave.user?.reportingManager?._id || leave.user?.reportingManager;
+  const isDirectTeamMember = req.user.role === 'TEAM_LEAD'
+    && reportingManagerId?.toString() === req.user._id.toString();
+  if (!isPrivilegedReviewer && !isOwner && !isDirectTeamMember) {
+    return next(new AppError('You do not have access to this leave request.', 403));
+  }
 
   res.status(200).json({ status: 'success', data: { leave } });
 });
@@ -550,14 +559,47 @@ export const rejectLeave = asyncHandler(async (req, res, next) => {
   const { comments } = req.body;
   if (!comments) return next(new AppError('Rejection reason/comments are required.', 400));
 
-  const leave = await LeaveRequest.findById(req.params.id).populate('user', 'role');
+  const leave = await LeaveRequest.findById(req.params.id)
+    .populate('user', 'role reportingManager firstName lastName employeeId');
   if (!leave || leave.isDeleted) return next(new AppError('Leave request not found.', 404));
 
   const reviewerRole = req.user.role;
   const previousStatus = leave.status;
   const now = new Date();
 
-  if (['TEAM_LEAD_REJECTED', 'HR_REJECTED', 'ADMIN_REJECTED', 'CEO_REJECTED', 'CANCELLED'].includes(leave.status)) {
+  const applicantRole = leave.user?.role || 'EMPLOYEE';
+  const isOwnRequest = leave.user?._id?.toString() === req.user._id.toString();
+  const reportingManagerId = leave.user?.reportingManager?._id || leave.user?.reportingManager;
+  const isDirectManager = reportingManagerId?.toString() === req.user._id.toString();
+  if (isOwnRequest && reviewerRole !== 'CEO') {
+    return next(new AppError('You cannot reject your own leave request.', 403));
+  }
+
+  const allowedReviewerForCurrentStep = reviewerRole === 'CEO'
+    || (applicantRole === 'EMPLOYEE' && (
+      (['PENDING', 'ESCALATED_TO_HR'].includes(leave.status) && (reviewerRole === 'TEAM_LEAD' || isDirectManager))
+      || (leave.status === 'TEAM_LEAD_APPROVED' && (reviewerRole === 'HR' || isDirectManager))
+      || (leave.status === 'HR_APPROVED' && reviewerRole === 'ADMIN')
+    ))
+    || (applicantRole === 'TEAM_LEAD' && (
+      (['PENDING', 'ESCALATED_TO_HR'].includes(leave.status) && reviewerRole === 'HR')
+      || (leave.status === 'HR_APPROVED' && reviewerRole === 'ADMIN')
+      || (leave.status === 'ADMIN_APPROVED' && reviewerRole === 'CEO')
+    ))
+    || (applicantRole === 'ADMIN' && (
+      (['PENDING', 'ESCALATED_TO_HR'].includes(leave.status) && reviewerRole === 'HR')
+      || (leave.status === 'HR_APPROVED' && reviewerRole === 'CEO')
+    ))
+    || (applicantRole === 'HR' && (
+      (['PENDING', 'ESCALATED_TO_HR'].includes(leave.status) && reviewerRole === 'ADMIN')
+      || (leave.status === 'ADMIN_APPROVED' && reviewerRole === 'CEO')
+    ));
+  if (!allowedReviewerForCurrentStep) {
+    return next(new AppError('You are not the assigned reviewer for this leave request step.', 403));
+  }
+
+  if (['TEAM_LEAD_REJECTED', 'HR_REJECTED', 'ADMIN_REJECTED', 'CEO_REJECTED', 'CANCELLED', 'CEO_APPROVED'].includes(leave.status)
+    || (applicantRole === 'EMPLOYEE' && leave.status === 'ADMIN_APPROVED')) {
     return next(new AppError(`This leave request has already been rejected/cancelled (${leave.status.replace('_', ' ')}).`, 400));
   }
 
@@ -592,7 +634,6 @@ export const rejectLeave = asyncHandler(async (req, res, next) => {
   if (balance) {
     const alloc = balance.allocations.find((a) => a.leaveType.toString() === leave.leaveType.toString());
     if (alloc) {
-      const applicantRole = leave.user.role || 'EMPLOYEE';
       const wasFinalApproved = previousStatus === 'CEO_APPROVED' || (applicantRole === 'EMPLOYEE' && previousStatus === 'ADMIN_APPROVED');
 
       if (wasFinalApproved) {
@@ -737,6 +778,16 @@ export const getLeaveBalances = asyncHandler(async (req, res, next) => {
   const targetUser = req.query.userId || req.user._id;
   const year = req.query.year || new Date().getFullYear();
 
+  if (targetUser.toString() !== req.user._id.toString()) {
+    const isPrivilegedReviewer = ['CEO', 'ADMIN', 'HR'].includes(req.user.role);
+    const targetEmployee = req.user.role === 'TEAM_LEAD'
+      ? await User.findOne({ _id: targetUser, reportingManager: req.user._id, isDeleted: false }).select('_id')
+      : null;
+    if (!isPrivilegedReviewer && !targetEmployee) {
+      return next(new AppError('You can only view your own or direct team leave balance.', 403));
+    }
+  }
+
   let balance = await LeaveBalance.findOne({ user: targetUser, year }).populate('allocations.leaveType');
 
   if (!balance) {
@@ -763,8 +814,8 @@ export const getLeaveBalances = asyncHandler(async (req, res, next) => {
 });
 
 export const clearAllLeaveRequestsAdmin = asyncHandler(async (req, res, next) => {
-  if (!['CEO', 'ADMIN', 'HR'].includes(req.user.role)) {
-    return next(new AppError('Only CEO, Admin, and HR can clear leave requests.', 403));
+  if (!['CEO', 'ADMIN'].includes(req.user.role)) {
+    return next(new AppError('Only CEO and Admin can clear leave requests.', 403));
   }
 
   const result = await LeaveRequest.deleteMany({});

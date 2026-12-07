@@ -24,7 +24,11 @@ export const AuthProvider = ({ children }) => {
           setUser(res.data.data.user);
           localStorage.setItem('elms_user', JSON.stringify(res.data.data.user));
         } catch (error) {
-          logout();
+          // Do not erase a valid saved session just because the API is waking
+          // up or temporarily unreachable. Clear it only when auth is rejected.
+          if ([401, 403].includes(error.response?.status)) {
+            logout();
+          }
         }
       }
       setLoading(false);
@@ -32,8 +36,8 @@ export const AuthProvider = ({ children }) => {
     checkAuth();
   }, []);
 
-  const login = async (email, password, faceDescriptor = null) => {
-    const payload = { email, password };
+  const login = async (email, password, faceDescriptor = null, rememberMe = false) => {
+    const payload = { email, password, rememberMe };
     if (faceDescriptor) payload.faceDescriptor = faceDescriptor;
     const res = await api.post('/auth/login', payload);
 

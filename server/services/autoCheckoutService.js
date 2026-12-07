@@ -29,7 +29,7 @@ export const runAutoCheckoutJob = async () => {
     const todayStartIST = new Date(`${todayISTStr}T00:00:00.000+05:30`);
 
     // Target auto checkout time: 7:00 PM IST (19:00)
-    const targetTimeStr = process.env.AUTO_CHECKOUT_TIME || '19:00';
+    const targetTimeStr = settings.autoCheckoutTime || process.env.AUTO_CHECKOUT_TIME || '19:00';
     const [targetHour, targetMinute = 0] = targetTimeStr.split(':').map(Number);
 
     const currentTotalMinutes = currentHours * 60 + currentMinutes;
@@ -83,26 +83,28 @@ export const runAutoCheckoutJob = async () => {
 
         const totalHours = Math.max(0.1, Number((diffMs / (1000 * 60 * 60)).toFixed(2)));
 
-        att.clockOut = checkoutTime;
-        att.totalHours = totalHours;
-
         const autoNote = `System Auto Checked Out at ${displayTimeStr}`;
-        att.notes = att.notes ? `${att.notes} | ${autoNote}` : autoNote;
-
-        if (!att.timeline) att.timeline = [];
-        const alreadyHasAutoCheckout = att.timeline.some(t => t.type === 'FORCE_CHECKOUT');
-
-        if (!alreadyHasAutoCheckout) {
-          att.timeline.push({
-            type: 'FORCE_CHECKOUT',
-            timestamp: checkoutTime,
-            workLocation: att.workLocation || 'IN_OFFICE',
-            note: autoNote
-          });
-        }
-
-        att.markModified('timeline');
-        await att.save();
+        const updatedAttendance = await Attendance.findOneAndUpdate(
+          { _id: att._id, $or: [{ clockOut: null }, { clockOut: { $exists: false } }] },
+          {
+            $set: {
+              clockOut: checkoutTime,
+              totalHours,
+              notes: att.notes ? `${att.notes} | ${autoNote}` : autoNote
+            },
+            $push: {
+              timeline: {
+                type: 'FORCE_CHECKOUT',
+                timestamp: checkoutTime,
+                workLocation: att.workLocation || 'IN_OFFICE',
+                note: autoNote
+              }
+            }
+          },
+          { new: true, runValidators: true }
+        );
+        // Another worker may have completed checkout already.
+        if (!updatedAttendance) continue;
 
         // Send Notification to Employee
         if (att.user?._id) {

@@ -2,9 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from './Modal';
 import { Camera, RefreshCw, CheckCircle2, ShieldAlert, X, Loader2, UserCheck } from 'lucide-react';
 import * as faceapi from '@vladmandic/face-api';
-import { FaceLandmarker } from '@mediapipe/tasks-vision';
-import visionWasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url';
-import visionWasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
 import api from '../services/api';
 
 const calculateEAR = (eyePoints) => {
@@ -19,9 +16,7 @@ const CAMERA_PREVIEW_ZOOM = 1.5;
 
 // Track model loading state globally so we don't reload on every modal open
 let modelsLoaded = false;
-let modelsLoading = false;
-let faceMeshLandmarker = null;
-let faceMeshLoading = null;
+let modelsLoading = null;
 
 const triangulatePoints = (points) => {
   if (points.length < 3) return [];
@@ -86,52 +81,21 @@ const triangulatePoints = (points) => {
 
 const loadFaceModels = async () => {
   if (modelsLoaded) return;
-  if (modelsLoading) {
-    // Wait for ongoing load
-    while (modelsLoading) await new Promise((r) => setTimeout(r, 100));
-    return;
-  }
-  modelsLoading = true;
+  if (modelsLoading) return modelsLoading;
   const MODEL_URL = '/models';
-  // Optimized: Only load models we actually use for faster initialization
-  await Promise.all([
-    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL), // Back to TinyFaceDetector for speed, but will increase inputSize
+  // Keep the same landmark model used when existing face descriptors were
+  // enrolled; mixing tiny and full landmark models changes the descriptor and
+  // can reject the same person during matching.
+  modelsLoading = Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
     faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
     faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
-  ]);
-  modelsLoaded = true;
-  modelsLoading = false;
-};
-
-const loadFaceMeshModel = async () => {
-  if (faceMeshLandmarker) return faceMeshLandmarker;
-  if (!faceMeshLoading) {
-    faceMeshLoading = (async () => {
-      const wasmFileset = { wasmLoaderPath: visionWasmLoaderPath, wasmBinaryPath: visionWasmBinaryPath };
-      const options = {
-        baseOptions: { modelAssetPath: '/models/face_landmarker.task', delegate: 'GPU' },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-        outputFaceBlendshapes: false,
-        minFaceDetectionConfidence: 0.5,
-        minFacePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5
-      };
-      try {
-        faceMeshLandmarker = await FaceLandmarker.createFromOptions(wasmFileset, options);
-      } catch (gpuError) {
-        console.warn('[Face Mesh] GPU delegate unavailable; retrying on CPU.', gpuError);
-        faceMeshLandmarker = await FaceLandmarker.createFromOptions(wasmFileset, {
-          ...options,
-          baseOptions: { ...options.baseOptions, delegate: 'CPU' }
-        });
-      }
-      return faceMeshLandmarker;
-    })().finally(() => {
-      faceMeshLoading = null;
-    });
-  }
-  return faceMeshLoading;
+  ]).then(() => {
+    modelsLoaded = true;
+  }).finally(() => {
+    modelsLoading = null;
+  });
+  return modelsLoading;
 };
 
 export const FaceCameraModal = ({
@@ -149,7 +113,6 @@ export const FaceCameraModal = ({
   const canvasRef = useRef(null);
   const meshCanvasRef = useRef(null);
   const latestMeshLandmarksRef = useRef(null);
-  const lastMeshDetectionRef = useRef(0);
   const streamRef = useRef(null);
   const detectionIntervalRef = useRef(null);
   const captureFaceRef = useRef(null);
@@ -158,8 +121,9 @@ export const FaceCameraModal = ({
   const verificationInFlightRef = useRef(false);
   const isEyeClosedRef = useRef(false);
   const consecutiveOpenFramesRef = useRef(0);
+  const openEyeFramesRef = useRef(0);
   const livenessVerifiedRef = useRef(false);
-  const maxEARRef = useRef(0.15);
+  const maxEARRef = useRef(0.12);
 
   const [cameraError, setCameraError] = useState('');
   const [status, setStatus] = useState('loading_models'); // loading_models | initializing | scanning | face_detected | captured | error
@@ -188,10 +152,9 @@ export const FaceCameraModal = ({
     context.clearRect(0, 0, width, height);
     if (!landmarks?.length) return;
 
-    const ovalIndices = [...new Set(
-      FaceLandmarker.FACE_LANDMARKS_FACE_OVAL.flatMap(({ start, end }) => [start, end])
-    )];
-    const oval = ovalIndices.map((index) => landmarks[index]).filter(Boolean);
+    // Face-api landmarks are pixel coordinates; use the jaw points as the
+    // outline and draw the mesh from the same detection used for verification.
+    const oval = landmarks.slice(0, 17);
     if (oval.length < 10) return;
     const bounds = oval.reduce((box, point) => ({
       minX: Math.min(box.minX, point.x), maxX: Math.max(box.maxX, point.x),
@@ -202,9 +165,9 @@ export const FaceCameraModal = ({
     const centerX = (bounds.minX + bounds.maxX) / 2;
     const used = new Set();
     const meshPoints = [];
-    const rows = 8;
-    const columns = 6;
-    const xOffsets = [-1, -0.6, -0.2, 0.2, 0.6, 1];
+    const rows = 6;
+    const columns = 5;
+    const xOffsets = [-1, -0.5, 0, 0.5, 1];
 
     for (let row = 0; row < rows; row += 1) {
       const yRatio = 0.06 + (row / (rows - 1)) * 0.88;
@@ -257,8 +220,9 @@ export const FaceCameraModal = ({
     if (isOpen) {
       isEyeClosedRef.current = false;
       consecutiveOpenFramesRef.current = 0;
+      openEyeFramesRef.current = 0;
       livenessVerifiedRef.current = false;
-      maxEARRef.current = 0.15;
+      maxEARRef.current = 0.12;
       setLivenessVerified(false);
       setCameraError('');
       setStatus('loading_models');
@@ -301,11 +265,6 @@ export const FaceCameraModal = ({
       setStatusMsg('Align your face inside the frame');
       startFaceDetectionLoop();
 
-      // Load the visual mesh in the background so it appears in both enrolment
-      // and verification. It must not delay face matching or blink detection.
-      loadFaceMeshModel().catch((error) => {
-        console.warn('[Face Mesh] Overlay unavailable; face verification can continue.', error);
-      });
     } catch (err) {
       console.error('Face model load error:', err);
       setCameraError('Failed to load face recognition models. Please refresh and try again.');
@@ -332,6 +291,7 @@ export const FaceCameraModal = ({
       if (!detection) {
         setStatusMsg('Hold still and blink to retry verification');
         isEyeClosedRef.current = false;
+        openEyeFramesRef.current = 0;
         livenessVerifiedRef.current = false;
         setLivenessVerified(false);
         startFaceDetectionLoop();
@@ -339,9 +299,9 @@ export const FaceCameraModal = ({
       }
 
       const descriptorArray = Array.from(detection.descriptor);
-      if (verifyOnCapture) {
-        // Password + descriptor are verified together by /auth/login. This
-        // supports pre-auth biometric login without a second camera scan.
+      if (verifyOnCapture || liveVerification) {
+        // The login or attendance endpoint verifies the descriptor itself.
+        // Submit it once instead of making a separate verification request.
         setComputedDescriptor(descriptorArray);
         const canvas = canvasRef.current;
         if (canvas) {
@@ -353,7 +313,7 @@ export const FaceCameraModal = ({
           setCapturedPreview(canvas.toDataURL('image/jpeg', 0.85));
         }
         setStatus('captured');
-        setStatusMsg('Face scan ready. Completing secure login...');
+        setStatusMsg(verifyOnCapture ? 'Completing secure login...' : 'Verifying face and attendance...');
         cleanup();
         onCaptureSuccess?.(descriptorArray);
         return;
@@ -382,6 +342,7 @@ export const FaceCameraModal = ({
       } else {
         setStatusMsg('Face did not match. Blink to try again');
         isEyeClosedRef.current = false;
+        openEyeFramesRef.current = 0;
         livenessVerifiedRef.current = false;
         setLivenessVerified(false);
         setStatus('scanning');
@@ -390,6 +351,7 @@ export const FaceCameraModal = ({
     } catch (error) {
       setStatusMsg(error.response?.data?.message || 'Verification unavailable. Blink to retry');
       isEyeClosedRef.current = false;
+      openEyeFramesRef.current = 0;
       livenessVerifiedRef.current = false;
       setLivenessVerified(false);
       setStatus('scanning');
@@ -444,22 +406,20 @@ export const FaceCameraModal = ({
           new faceapi.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.4 })
         ).withFaceLandmarks();
 
-        const meshTimestamp = performance.now();
-        if (faceMeshLandmarker && detection && meshTimestamp - lastMeshDetectionRef.current >= 500) {
-          lastMeshDetectionRef.current = meshTimestamp;
-          const meshResult = faceMeshLandmarker.detectForVideo(videoRef.current, meshTimestamp);
-          latestMeshLandmarksRef.current = meshResult.faceLandmarks?.[0] || null;
-          drawFaceMesh(latestMeshLandmarksRef.current, faceVerifiedRef.current);
-        }
-
         const hasFace = !!detection;
         setFaceDetected(hasFace);
 
         if (hasFace) {
+          const videoWidth = videoRef.current.videoWidth || 640;
+          const videoHeight = videoRef.current.videoHeight || 480;
+          latestMeshLandmarksRef.current = detection.landmarks.positions.map((point) => ({
+            x: point.x / videoWidth,
+            y: point.y / videoHeight
+          }));
+          drawFaceMesh(latestMeshLandmarksRef.current, faceVerifiedRef.current);
           // Calculate face size for distance guidance
           const box = detection.detection.box;
           const faceWidth = box.width;
-          const videoWidth = videoRef.current.videoWidth || 640;
           const facePercentage = (faceWidth / videoWidth) * 100 * CAMERA_PREVIEW_ZOOM;
 
           // Distance guidance based on face size
@@ -472,7 +432,7 @@ export const FaceCameraModal = ({
           if (facePercentage > 68) {
             distanceStatus = 'too_close';
             distanceMsg = '📏 Move back a little';
-          } else if (facePercentage < 50) {
+          } else if (facePercentage < 42) {
             distanceStatus = 'too_far';
             distanceMsg = '📏 Come closer to camera';
           } else {
@@ -491,23 +451,30 @@ export const FaceCameraModal = ({
             const rightEAR = calculateEAR(rightEye);
             const avgEAR = (leftEAR + rightEAR) / 2;
 
-            // Dynamic thresholding: adapt to the user's specific eye shape and distance
-            if (avgEAR > maxEARRef.current) {
-              maxEARRef.current = avgEAR; // Instantly adapt to wider open eyes
-            } else if (avgEAR > 0.15) {
-              // Slowly decay maxEAR to account for distance changes, but don't decay during a blink
-              maxEARRef.current = maxEARRef.current * 0.99 + avgEAR * 0.01;
+            // Track the open-eye baseline upward only. Adapting downward on
+            // every frame makes the baseline follow a closing eyelid, so a
+            // real blink can never cross the closed-eye threshold.
+            if (!isEyeClosedRef.current && avgEAR > 0.12) {
+              const stableEAR = Math.min(avgEAR, 0.45);
+              maxEARRef.current = Math.max(
+                maxEARRef.current,
+                maxEARRef.current * 0.9 + stableEAR * 0.1
+              );
             }
 
-            // A blink is a rapid relative drop from the user's normal open eye state
-            const BLINK_THRESHOLD = maxEARRef.current * 0.85; // 15% drop or less is considered open
-            const BLINK_CLOSED_THRESHOLD = maxEARRef.current * 0.70; // 30% drop is considered clearly closed
+            const BLINK_THRESHOLD = maxEARRef.current * 0.9;
+            const BLINK_CLOSED_THRESHOLD = maxEARRef.current * 0.82;
+            const eyesAreOpen = avgEAR >= BLINK_THRESHOLD;
+            const eyesAreClosed = avgEAR <= BLINK_CLOSED_THRESHOLD;
 
-            if (distanceStatus !== 'perfect') isEyeClosedRef.current = false;
+            if (distanceStatus !== 'perfect') {
+              isEyeClosedRef.current = false;
+              openEyeFramesRef.current = 0;
+            }
 
-            if (avgEAR >= BLINK_THRESHOLD) {
-              // Eyes are open
-              if (isEyeClosedRef.current) {
+            if (eyesAreOpen) {
+              openEyeFramesRef.current = Math.min(openEyeFramesRef.current + 1, 3);
+              if (isEyeClosedRef.current && openEyeFramesRef.current >= 1) {
                 // Blink completed - eyes were closed and now open!
                 livenessVerifiedRef.current = true;
                 setLivenessVerified(true);
@@ -521,10 +488,14 @@ export const FaceCameraModal = ({
                 }, 75);
               }
               consecutiveOpenFramesRef.current += 1;
-            } else if (avgEAR <= BLINK_CLOSED_THRESHOLD && distanceStatus === 'perfect') {
+            } else if (
+              eyesAreClosed &&
+              distanceStatus === 'perfect' &&
+              openEyeFramesRef.current >= 2
+            ) {
               // Eyes are definitely closed
               isEyeClosedRef.current = true;
-              consecutiveOpenFramesRef.current = 0;
+              openEyeFramesRef.current = 0;
             } else {
               // Ambiguous state (between 15% and 30% drop) - don't reset counter, just wait
               // This allows smoother blink detection
@@ -550,13 +521,14 @@ export const FaceCameraModal = ({
           livenessVerifiedRef.current = false;
           setLivenessVerified(false);
           isEyeClosedRef.current = false;
+          openEyeFramesRef.current = 0;
           consecutiveOpenFramesRef.current = 0;
         }
       } catch (_) {
       } finally {
         isDetecting = false;
       }
-    }, 100); // Decreased interval to 100ms to catch fast blinks
+    }, 80); // Sample often enough to catch a short blink
   };
 
   const cleanup = () => {
@@ -644,6 +616,7 @@ export const FaceCameraModal = ({
     livenessVerifiedRef.current = false;
     setLivenessVerified(false);
     isEyeClosedRef.current = false;
+    openEyeFramesRef.current = 0;
     setStatus('scanning');
     setStatusMsg('Align your face inside the frame');
     startFaceDetectionLoop();
@@ -718,7 +691,7 @@ export const FaceCameraModal = ({
                   {verifyOnCapture
                     ? 'Verifying & Logging In...'
                     : liveVerification
-                      ? 'Face Match Verified ✓'
+                      ? 'Verifying Face & Attendance...'
                       : 'Face Captured Successfully ✓'}
                 </div>
               </div>
@@ -751,26 +724,6 @@ export const FaceCameraModal = ({
                   <div className="absolute bottom-0 left-0 w-10 h-10 border-b-[3px] border-l-[3px] border-yellow-400" />
                   <div className="absolute bottom-0 right-0 w-10 h-10 border-b-[3px] border-r-[3px] border-yellow-400" />
                 </div>
-
-                {/* Perfect Distance badge - Green pill shape at top */}
-                {faceDetected && faceDistance === 'perfect' && (
-                  <div className="absolute top-7 left-1/2 -translate-x-1/2 px-6 py-2.5 rounded-full bg-emerald-500 text-white text-sm font-bold shadow-lg">
-                    ✓ Perfect Distance
-                  </div>
-                )}
-
-                {/* Distance warnings */}
-                {faceDetected && faceDistance === 'too_close' && (
-                  <div className="absolute top-7 left-1/2 -translate-x-1/2 px-6 py-2.5 rounded-full bg-orange-500 text-white text-sm font-bold shadow-lg animate-pulse">
-                    Move Back
-                  </div>
-                )}
-
-                {faceDetected && faceDistance === 'too_far' && (
-                  <div className="absolute top-7 left-1/2 -translate-x-1/2 px-6 py-2.5 rounded-full bg-orange-500 text-white text-sm font-bold shadow-lg animate-pulse">
-                    Come Closer
-                  </div>
-                )}
 
               </div>
             </div>

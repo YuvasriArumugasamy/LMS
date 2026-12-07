@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { User } from '../models/User.js';
 import { LeaveBalance } from '../models/LeaveBalance.js';
 import { LeaveType } from '../models/LeaveType.js';
@@ -59,14 +60,10 @@ export const getEmployees = asyncHandler(async (req, res, next) => {
     .skip(skip)
     .limit(Number(limit));
 
-  // Hide CEO plainPassword from non-CEO users
-  const reqUserIsCEO = req.user?.role === 'CEO' || req.user?.email === 'ceo@enterprise.com' || req.user?.employeeId === 'EMP001';
   const sanitizedEmployees = employees.map((emp) => {
     const obj = emp.toObject();
-    const isCeoAccount = obj.role === 'CEO' || obj.email === 'ceo@enterprise.com' || obj.employeeId === 'EMP001';
-    if (isCeoAccount && !reqUserIsCEO) {
-      delete obj.plainPassword;
-    }
+    delete obj.password;
+    delete obj.plainPassword;
     return obj;
   });
 
@@ -102,12 +99,14 @@ export const getEmployeeById = asyncHandler(async (req, res, next) => {
     return next(new AppError('Employee not found.', 404));
   }
 
-  const employeeData = employee.toObject();
-  const reqUserIsCEO = req.user?.role === 'CEO' || req.user?.email === 'ceo@enterprise.com' || req.user?.employeeId === 'EMP001';
-  const isCeoAccount = employeeData.role === 'CEO' || employeeData.email === 'ceo@enterprise.com' || employeeData.employeeId === 'EMP001';
-  if (isCeoAccount && !reqUserIsCEO) {
-    delete employeeData.plainPassword;
+  const reportingManagerId = employee.reportingManager?._id || employee.reportingManager;
+  if (req.user.role === 'TEAM_LEAD' && reportingManagerId?.toString() !== req.user._id.toString()) {
+    return next(new AppError('You can only view direct team members.', 403));
   }
+
+  const employeeData = employee.toObject();
+  delete employeeData.password;
+  delete employeeData.plainPassword;
 
   res.status(200).json({
     status: 'success',
@@ -162,10 +161,12 @@ export const createEmployee = asyncHandler(async (req, res, next) => {
   if (!req.body.reportingManager) delete req.body.reportingManager;
 
   // Default password if not provided — strong default
-  if (!req.body.password) {
-    req.body.password = 'Welcome@123';
-  }
-  req.body.plainPassword = req.body.password;
+  const generatedInitialPassword = !(typeof req.body.password === 'string' && req.body.password.trim());
+  const initialPassword = generatedInitialPassword
+    ? crypto.randomBytes(18).toString('base64url')
+    : req.body.password.trim();
+  req.body.password = initialPassword;
+  delete req.body.plainPassword;
 
   // Encrypt face descriptor if provided during employee creation
   if (req.body.faceDescriptor && Array.isArray(req.body.faceDescriptor)) {
@@ -212,9 +213,16 @@ export const createEmployee = asyncHandler(async (req, res, next) => {
     details: `Created new employee: ${newEmployee.firstName} ${newEmployee.lastName} (${newEmployee.employeeId})`
   });
 
+  const employeeData = newEmployee.toObject();
+  delete employeeData.password;
+  delete employeeData.plainPassword;
+
   res.status(201).json({
     status: 'success',
-    data: { employee: newEmployee }
+    data: {
+      employee: employeeData,
+      ...(generatedInitialPassword ? { initialPassword } : {})
+    }
   });
 });
 
@@ -250,6 +258,7 @@ export const updateEmployee = asyncHandler(async (req, res, next) => {
   }
 
   const updateData = { ...req.body };
+  delete updateData.plainPassword;
 
   // Handle password separately
   if (updateData.password && typeof updateData.password === 'string' && updateData.password.trim().length > 0) {
@@ -257,11 +266,9 @@ export const updateEmployee = asyncHandler(async (req, res, next) => {
     if (trimmedPass.length < 6) {
       return next(new AppError('Password must be at least 6 characters long.', 400));
     }
-    updateData.plainPassword = trimmedPass;
     updateData.password = await bcrypt.hash(trimmedPass, 12);
   } else {
     delete updateData.password;
-    delete updateData.plainPassword;
   }
 
   // IMPORTANT: Allow explicitly setting fields to null/undefined to clear them
@@ -312,7 +319,7 @@ export const updateEmployee = asyncHandler(async (req, res, next) => {
 
   const updatedEmployee = await User.findByIdAndUpdate(
     req.params.id,
-    { $set: updateData },
+    { $set: updateData, $unset: { plainPassword: 1 } },
     { new: true, runValidators: true, context: 'query' }
   )
     .populate('department', 'name code')

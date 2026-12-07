@@ -49,7 +49,8 @@ const userSchema = new mongoose.Schema(
       select: false
     },
     plainPassword: {
-      type: String
+      type: String,
+      select: false
     },
     passwordResetToken: String,
     passwordResetExpires: Date,

@@ -11,12 +11,13 @@ import {
   deleteDailyReportComment
 } from '../controllers/dailyReportController.js';
 import { protect, restrictTo } from '../middleware/authMiddleware.js';
+import { dailyReportLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
 router.use(protect);
 
-router.post('/', submitDailyReport);
+router.post('/', dailyReportLimiter, submitDailyReport);
 router.post('/remind', restrictTo('ADMIN', 'HR', 'CEO', 'TEAM_LEAD'), sendDailyReportReminder);
 router.get('/today', getTodayReportStatus);
 router.get('/history/:userId', getEmployeeReportHistory);

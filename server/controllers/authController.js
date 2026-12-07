@@ -44,7 +44,7 @@ export const verifyOwnFace = asyncHandler(async (req, res, next) => {
 });
 
 export const login = asyncHandler(async (req, res, next) => {
-  const { email, password } = req.body;
+  const { email, password, rememberMe = false } = req.body;
 
   if (!email || !password) {
     return next(new AppError('Please provide both email and password.', 400));
@@ -174,7 +174,7 @@ export const login = asyncHandler(async (req, res, next) => {
     console.log(`[CEO Login Face SUCCESS] Distance ${distance.toFixed(4)} within threshold ${FACE_MATCH_THRESHOLD}`);
   }
 
-  const { accessToken, refreshToken } = generateTokens(user);
+  const { accessToken, refreshToken } = generateTokens(user, { rememberMe: rememberMe === true });
 
   try {
     // Check for concurrent logins from different IP in the last 12 hours
@@ -235,7 +235,7 @@ export const refreshToken = asyncHandler(async (req, res, next) => {
     if (!user) {
       return next(new AppError('Refresh token user no longer exists.', 401));
     }
-    const tokens = generateTokens(user);
+    const tokens = generateTokens(user, { rememberMe: decoded.rememberMe === true });
     res.status(200).json({ status: 'success', data: tokens });
   } catch (error) {
     return next(new AppError('Invalid or expired refresh token.', 401));
@@ -391,8 +391,8 @@ export const changePassword = asyncHandler(async (req, res, next) => {
   }
 
   user.password = newPassword;
-  user.plainPassword = newPassword;
   await user.save();
+  await User.updateOne({ _id: user._id }, { $unset: { plainPassword: 1 } });
 
   res.status(200).json({
     status: 'success',

@@ -10,7 +10,7 @@ import orangeBgCard from '../assets/ChatGPT Image Aug 4, 2026, 04_51_34 PM.webp'
 import UiverseDropdown from '../components/UiverseDropdown';
 import { Modal } from '../components/Modal';
 import { LeaveApplyModal } from '../components/LeaveApplyModal';
-import { FaceCameraModal } from '../components/FaceCameraModal';
+import { LazyFaceCameraModal as FaceCameraModal } from '../components/LazyFaceCameraModal';
 import { UiverseStarButton } from '../components/UiverseStarButton';
 import { useNavigate } from 'react-router-dom';
 import {

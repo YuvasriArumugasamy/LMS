@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { ImageCropModal } from '../components/ImageCropModal';
 import { UserAvatar } from '../components/UserAvatar';
-import { FaceCameraModal } from '../components/FaceCameraModal';
+import { LazyFaceCameraModal as FaceCameraModal } from '../components/LazyFaceCameraModal';
 import {
   User, Phone, Mail, MapPin, Building2, Calendar, ShieldCheck, Save,
   Camera, Eye, EyeOff, Folder, Trash2, X, Check, Link as LinkIcon, Lock, KeyRound,

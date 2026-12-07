@@ -34,7 +34,7 @@ export const markAsRead = asyncHandler(async (req, res, next) => {
   if (id === 'all') {
     await Notification.updateMany({ recipient: req.user._id, isRead: false }, { isRead: true });
   } else if (mongoose.Types.ObjectId.isValid(id)) {
-    await Notification.findByIdAndUpdate(id, { isRead: true });
+    await Notification.findOneAndUpdate({ _id: id, recipient: req.user._id }, { isRead: true });
   }
 
   res.status(200).json({ status: 'success', message: 'Notifications marked as read.' });

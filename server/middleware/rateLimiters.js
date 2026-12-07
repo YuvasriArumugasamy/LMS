@@ -3,7 +3,7 @@
  * Prevents DoS attacks and spam
  */
 
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 // General POST endpoint rate limiter (5 requests per minute)
 export const postEndpointLimiter = rateLimit({
@@ -39,7 +39,10 @@ export const attendanceLimiter = rateLimit({
     message: 'Too many attendance actions. Please wait before trying again.'
   },
   standardHeaders: true,
-  legacyHeaders: false
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?._id
+    ? `${req.user._id}:${req.baseUrl}${req.route?.path || ''}`
+    : ipKeyGenerator(req.ip)
 });
 
 // Daily report submission rate limiter (3 per 5 minutes)

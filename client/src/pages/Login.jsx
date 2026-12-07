@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { ASSETS } from '../assets';
-import { FaceCameraModal } from '../components/FaceCameraModal';
+import { LazyFaceCameraModal as FaceCameraModal } from '../components/LazyFaceCameraModal';
 import {
   Sparkles,
   ArrowRight,
@@ -83,7 +83,7 @@ export const Login = () => {
     setLoading(true);
 
     try {
-      const loginRes = await login(usernameInput, password);
+      const loginRes = await login(usernameInput, password, null, rememberMe);
 
       if (loginRes?.requireFace || loginRes?.status === 'face_verification_required') {
         setPendingCeoUser(loginRes?.data?.userName || usernameInput);
@@ -112,7 +112,7 @@ export const Login = () => {
     try {
       setFaceVerifying(true);
       setError('');
-      await login(usernameInput, password, capturedDescriptor);
+      await login(usernameInput, password, capturedDescriptor, rememberMe);
 
       if (rememberMe) {
         localStorage.setItem('lms_remembered_email', usernameInput);

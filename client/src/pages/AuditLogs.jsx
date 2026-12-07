@@ -3,10 +3,12 @@ import api from '../services/api';
 import { UserAvatar } from '../components/UserAvatar';
 import { AuditLogDetailsModal } from '../components/AuditLogDetailsModal';
 import { ShieldAlert, ChevronRight, Filter, Search, X, Calendar, ChevronLeft, ChevronRight as ChevronRightIcon, Trash2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const MODULE_OPTIONS = ['', 'AUTHENTICATION', 'EMPLOYEE', 'LEAVE', 'ATTENDANCE', 'HOLIDAY', 'DEPARTMENT', 'DESIGNATION', 'LEAVE_TYPE', 'SYSTEM'];
 
 export const AuditLogs = () => {
+  const { user } = useAuth();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -99,7 +101,7 @@ export const AuditLogs = () => {
             {total > 0 && <span className="ml-2 font-bold text-primary">({total} total records)</span>}
           </p>
         </div>
-        {logs.length > 0 && (
+        {logs.length > 0 && ['CEO', 'ADMIN'].includes(user?.role) && (
           <button
             onClick={handleClearAll}
             className="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-sm font-bold flex items-center gap-1.5 transition-all hover:bg-rose-100 dark:hover:bg-rose-900/40 shrink-0 shadow-sm"

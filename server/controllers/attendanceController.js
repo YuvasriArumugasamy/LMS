@@ -1,5 +1,6 @@
 import { Attendance } from '../models/Attendance.js';
 import { User } from '../models/User.js';
+import { Settings } from '../models/Settings.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/appError.js';
 import { decryptFaceDescriptor } from '../utils/encryption.js';
@@ -139,7 +140,9 @@ export const getStrictTodayAttendance = async (userId) => {
   if (pastIncomplete) {
     const clockInDate = new Date(pastIncomplete.clockIn || pastIncomplete.date);
     const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(clockInDate);
-    const autoCheckoutTime = new Date(`${istDateStr}T19:00:00.000+05:30`);
+    const settings = await Settings.findOne();
+    const checkoutTimeSetting = settings?.autoCheckoutTime || process.env.AUTO_CHECKOUT_TIME || '19:00';
+    const autoCheckoutTime = new Date(`${istDateStr}T${checkoutTimeSetting}:00.000+05:30`);
 
     let diffMs = autoCheckoutTime - new Date(pastIncomplete.clockIn || autoCheckoutTime);
     if (pastIncomplete.lunchOut && pastIncomplete.lunchIn) {

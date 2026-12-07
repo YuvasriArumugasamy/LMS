@@ -12,7 +12,7 @@ if (!process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET) {
   process.exit(1); // Fail fast - do not start server without proper secrets
 }
 
-export const generateTokens = (user) => {
+export const generateTokens = (user, { rememberMe = false } = {}) => {
   const payload = {
     id: user._id || user.id,
     email: user.email,
@@ -28,9 +28,9 @@ export const generateTokens = (user) => {
   );
 
   const refreshToken = jwt.sign(
-    { id: payload.id },
+    { id: payload.id, rememberMe },
     process.env.JWT_REFRESH_SECRET,
-    { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d' }
+    { expiresIn: rememberMe ? '30d' : (process.env.JWT_REFRESH_EXPIRES_IN || '7d') }
   );
 
   return { accessToken, refreshToken };

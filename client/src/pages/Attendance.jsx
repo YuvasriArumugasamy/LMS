@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { UserAvatar } from '../components/UserAvatar';
 import { UiverseStarButton } from '../components/UiverseStarButton';
 import { Modal } from '../components/Modal';
-import { FaceCameraModal } from '../components/FaceCameraModal';
+import { LazyFaceCameraModal as FaceCameraModal } from '../components/LazyFaceCameraModal';
 import { AttendanceTimelineModal } from '../components/AttendanceTimelineModal';
 import blueBgCard from '../assets/ChatGPT Image Aug 4, 2026, 04_51_49 PM.webp';
 import greenBgCard from '../assets/ChatGPT Image Aug 4, 2026, 04_51_43 PM.webp';

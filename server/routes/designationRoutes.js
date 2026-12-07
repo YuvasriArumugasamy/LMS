@@ -12,8 +12,8 @@ const router = express.Router();
 router.use(protect);
 
 router.get('/', getDesignations);
-router.post('/', restrictTo('ADMIN', 'HR', 'CEO', 'TEAM_LEAD'), createDesignation);
-router.put('/:id', restrictTo('ADMIN', 'HR', 'CEO', 'TEAM_LEAD'), updateDesignation);
-router.delete('/:id', restrictTo('ADMIN', 'HR', 'CEO', 'TEAM_LEAD'), deleteDesignation);
+router.post('/', restrictTo('ADMIN', 'HR', 'CEO'), createDesignation);
+router.put('/:id', restrictTo('ADMIN', 'HR', 'CEO'), updateDesignation);
+router.delete('/:id', restrictTo('ADMIN', 'HR', 'CEO'), deleteDesignation);
 
 export default router;

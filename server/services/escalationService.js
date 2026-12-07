@@ -33,18 +33,25 @@ export const checkEmergencyEscalations = async () => {
     const hrIds = hrUsers.map((h) => h._id);
 
     for (const leave of overdueLeaves) {
-      leave.status = 'ESCALATED_TO_HR';
-      leave.escalatedAt = now;
-      leave.approvalFlow.push({
-        reviewerRole: 'SYSTEM',
-        action: 'ESCALATED',
-        comments: 'Automatically escalated to HR due to manager non-response within emergency deadline.',
-        timestamp: now
-      });
-      await leave.save();
+      const escalatedLeave = await LeaveRequest.findOneAndUpdate(
+        { _id: leave._id, isEmergency: true, status: 'PENDING', escalationDeadline: { $lte: now } },
+        {
+          $set: { status: 'ESCALATED_TO_HR', escalatedAt: now },
+          $push: {
+            approvalFlow: {
+              reviewerRole: 'SYSTEM',
+              action: 'ESCALATED',
+              comments: 'Automatically escalated to HR due to manager non-response within emergency deadline.',
+              timestamp: now
+            }
+          }
+        },
+        { new: true, runValidators: true }
+      ).populate('user', 'firstName lastName email employeeId department');
+      if (!escalatedLeave) continue;
 
       const title = '🚨 Emergency Leave Escalated';
-      const message = `Emergency Leave request for ${leave.user.firstName} ${leave.user.lastName} (${leave.user.employeeId}) has been escalated to HR for immediate action.`;
+      const message = `Emergency Leave request for ${escalatedLeave.user?.firstName || 'an employee'} ${escalatedLeave.user?.lastName || ''} (${escalatedLeave.user?.employeeId || 'unknown ID'}) has been escalated to HR for immediate action.`;
 
       // Send notifications to HR
       for (const hr of hrUsers) {

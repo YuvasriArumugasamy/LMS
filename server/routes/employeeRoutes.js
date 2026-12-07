@@ -10,14 +10,15 @@ import {
   removeFaceLock
 } from '../controllers/employeeController.js';
 import { protect, restrictTo } from '../middleware/authMiddleware.js';
+import { employeeCreationLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
 router.use(protect);
 
-router.get('/', getEmployees);
-router.get('/:id', getEmployeeById);
-router.post('/', restrictTo('CEO', 'ADMIN', 'HR'), createEmployee);
+router.get('/', restrictTo('CEO', 'ADMIN', 'HR', 'TEAM_LEAD'), getEmployees);
+router.get('/:id', restrictTo('CEO', 'ADMIN', 'HR', 'TEAM_LEAD'), getEmployeeById);
+router.post('/', restrictTo('CEO', 'ADMIN', 'HR'), employeeCreationLimiter, createEmployee);
 router.put('/:id', restrictTo('CEO', 'ADMIN', 'HR'), updateEmployee);
 router.patch('/:id/status', restrictTo('CEO'), toggleEmployeeStatus);
 router.delete('/:id', restrictTo('CEO'), deleteEmployee);

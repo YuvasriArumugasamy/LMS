@@ -6,7 +6,7 @@ import { StatusBadge } from '../components/Badge';
 import { UserAvatar } from '../components/UserAvatar';
 import { Modal } from '../components/Modal';
 import { EmployeeDetailsModal } from '../components/EmployeeDetailsModal';
-import { FaceCameraModal } from '../components/FaceCameraModal';
+import { LazyFaceCameraModal as FaceCameraModal } from '../components/LazyFaceCameraModal';
 import {
   Plus,
   Search,
@@ -236,7 +236,6 @@ export const Employees = () => {
       const payload = { ...formData };
       if (!payload.department) delete payload.department;
       if (!payload.designation) delete payload.designation;
-      if (!payload.password) payload.password = '123456';
       if (capturedFaceDescriptor) {
         payload.faceDescriptor = capturedFaceDescriptor;
         payload.isFaceRegistered = true;
@@ -249,7 +248,11 @@ export const Employees = () => {
         payload.email = uname;
       }
 
-      await api.post('/employees', payload);
+      const createResponse = await api.post('/employees', payload);
+      const initialPassword = createResponse.data?.data?.initialPassword;
+      if (initialPassword) {
+        alert(`Employee created. Share this temporary password securely; it will not be shown again:\n\n${initialPassword}`);
+      }
       setIsCreateModalOpen(false);
       setCapturedFaceDescriptor(null);
       fetchEmployees();

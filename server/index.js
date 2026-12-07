@@ -166,26 +166,10 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', async (req, res) => {
-  let dbName = mongoose.connection?.name || 'disconnected';
-  let host = mongoose.connection?.host || 'none';
-  let counts = {};
-  try {
-    if (mongoose.connection?.readyState === 1 && mongoose.connection?.db) {
-      const collections = await mongoose.connection.db.listCollections().toArray();
-      for (const c of collections) {
-        counts[c.name] = await mongoose.connection.db.collection(c.name).countDocuments();
-      }
-    }
-  } catch (e) {
-    counts = { error: e.message };
-  }
-
   res.status(200).json({
     status: 'success',
     service: 'Enterprise Life Changers Management (ELCM) API',
-    database: dbName,
-    host,
-    counts,
+    ready: mongoose.connection?.readyState === 1,
     timestamp: new Date().toISOString()
   });
 });
@@ -219,17 +203,34 @@ app.get('*', (req, res) => {
 // Global Error Handler
 app.use(globalErrorHandler);
 
-// Emergency Leave Escalation & 7 PM Auto Check-Out Background Service
+// Emergency Leave Escalation & 7 PM Auto Check-Out Background Service.
+// These jobs belong to the deployed service, not local development servers.
 const ESCALATION_INTERVAL = Number(process.env.ESCALATION_CHECK_INTERVAL_MS) || 300000; // Default: 5 minutes
-if (process.env.VERCEL !== '1') {
-  setInterval(() => {
-    checkEmergencyEscalations();
+const backgroundJobsEnabled = process.env.VERCEL !== '1' && process.env.NODE_ENV !== 'development';
+if (backgroundJobsEnabled) {
+  let escalationJobRunning = false;
+  let autoCheckoutJobRunning = false;
+
+  setInterval(async () => {
+    if (escalationJobRunning) return;
+    escalationJobRunning = true;
+    try {
+      await checkEmergencyEscalations();
+    } finally {
+      escalationJobRunning = false;
+    }
   }, ESCALATION_INTERVAL);
   console.log(`🚨 [Emergency Escalation] Active - checking every ${ESCALATION_INTERVAL / 1000}s`);
 
   // 7:00 PM IST Auto Check-Out Background Service (Checks every 60 seconds)
-  setInterval(() => {
-    runAutoCheckoutJob();
+  setInterval(async () => {
+    if (autoCheckoutJobRunning) return;
+    autoCheckoutJobRunning = true;
+    try {
+      await runAutoCheckoutJob();
+    } finally {
+      autoCheckoutJobRunning = false;
+    }
   }, 60000);
   console.log(`⏰ [7:00 PM Auto Check-Out] Active - checking every 60s`);
 
@@ -240,7 +241,9 @@ if (process.env.VERCEL !== '1') {
   app.listen(PORT, () => {
     console.log(`\n======================================================`);
     console.log(`🚀 [ELCM Server] Running on http://localhost:${PORT}`);
-    console.log(`🚨 [Emergency Escalation] Active (Check every ${ESCALATION_INTERVAL / 1000}s)`);
+    console.log(backgroundJobsEnabled
+      ? `🚨 [Emergency Escalation] Active (Check every ${ESCALATION_INTERVAL / 1000}s)`
+      : '⏸️ [Background Jobs] Disabled in local development');
     console.log(`⚡ [Performance] Optimized for 50+ concurrent users`);
     console.log(`======================================================\n`);
   });

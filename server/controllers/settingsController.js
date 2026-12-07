@@ -30,10 +30,9 @@ export const updateSettings = asyncHandler(async (req, res) => {
   // Update fields if provided in request body
   const updatableFields = [
     'companyName',
-    'autoApprovalDays',
-    'maxLeavesPerMonth',
-    'carryForwardLimit',
-    'emergencyEscalationMinutes'
+    'emergencyEscalationMinutes',
+    'autoCheckoutTime',
+    'enableAutoCheckout'
   ];
 
   updatableFields.forEach(field => {

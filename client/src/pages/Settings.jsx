@@ -5,6 +5,8 @@ import api from '../services/api';
 export const Settings = () => {
   const [companyName, setCompanyName] = useState('Life Changers Ind');
   const [escalationMinutes, setEscalationMinutes] = useState(5);
+  const [autoCheckoutTime, setAutoCheckoutTime] = useState('19:00');
+  const [enableAutoCheckout, setEnableAutoCheckout] = useState(true);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -16,6 +18,8 @@ export const Settings = () => {
         if (settings) {
           setCompanyName(settings.companyName || 'Life Changers Ind');
           setEscalationMinutes(settings.emergencyEscalationMinutes || 5);
+          setAutoCheckoutTime(settings.autoCheckoutTime || '19:00');
+          setEnableAutoCheckout(settings.enableAutoCheckout !== false);
         }
       } catch (err) {
         console.error('Error fetching settings:', err);
@@ -35,7 +39,9 @@ export const Settings = () => {
     try {
       await api.put('/settings', {
         companyName,
-        emergencyEscalationMinutes: escalationMinutes
+        emergencyEscalationMinutes: escalationMinutes,
+        autoCheckoutTime,
+        enableAutoCheckout
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
@@ -55,7 +61,7 @@ export const Settings = () => {
 
       {saved && (
         <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold text-center">
-          ✅ Settings saved successfully!
+          Settings saved successfully!
         </div>
       )}
 
@@ -72,6 +78,31 @@ export const Settings = () => {
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="glass-card p-6 space-y-4">
+          <div className="flex items-center gap-3 text-slate-900 dark:text-white font-bold border-b border-slate-100 dark:border-slate-800 pb-3">
+            <Shield className="w-5 h-5 text-primary" /> Attendance Auto Check-Out
+          </div>
+          <label className="flex items-center justify-between gap-4 text-sm font-semibold text-slate-700 dark:text-slate-200">
+            Enable automatic check-out
+            <input
+              type="checkbox"
+              checked={enableAutoCheckout}
+              onChange={(e) => setEnableAutoCheckout(e.target.checked)}
+              className="h-5 w-5 accent-blue-600"
+            />
+          </label>
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Auto check-out time (IST)</label>
+            <input
+              type="time"
+              value={autoCheckoutTime}
+              onChange={(e) => setAutoCheckoutTime(e.target.value)}
+              disabled={!enableAutoCheckout}
+              className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white outline-none disabled:opacity-50"
             />
           </div>
         </div>

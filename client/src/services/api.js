@@ -50,10 +50,15 @@ api.interceptors.response.use(
           return api(originalRequest);
         }
       } catch (err) {
-        localStorage.removeItem('elms_access_token');
-        localStorage.removeItem('elms_refresh_token');
-        localStorage.removeItem('elms_user');
-        window.location.href = '/login';
+        // Preserve the session during transient network/5xx failures. Only
+        // discard tokens when the server explicitly rejects the refresh token.
+        if ([401, 403].includes(err.response?.status)) {
+          localStorage.removeItem('elms_access_token');
+          localStorage.removeItem('elms_refresh_token');
+          localStorage.removeItem('elms_user');
+          window.location.href = '/login';
+        }
+        return Promise.reject(err);
       }
     }
     return Promise.reject(error);

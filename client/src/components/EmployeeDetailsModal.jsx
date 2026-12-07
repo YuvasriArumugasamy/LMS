@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal';
 import { UserAvatar } from './UserAvatar';
 import { StatusBadge } from './Badge';
-import { FaceCameraModal } from './FaceCameraModal';
+import { LazyFaceCameraModal as FaceCameraModal } from './LazyFaceCameraModal';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { Mail, Phone, Building2, Award, Calendar, ShieldCheck, UserCheck, CheckCircle, XCircle, Edit3, Save, X, Trash2, Camera, Lock, Unlock, Scan, User } from 'lucide-react';
@@ -447,7 +447,7 @@ export const EmployeeDetailsModal = ({
                   <span className="truncate">
                     {isTargetCEO && !isLoggedInCEO
                       ? '•••••••• (Protected)'
-                      : employee?.plainPassword || '••••••••'}
+                      : '•••••••• (Protected)'}
                   </span>
                 </p>
               </div>

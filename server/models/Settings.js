@@ -26,6 +26,15 @@ const settingsSchema = new mongoose.Schema(
       type: String,
       default: '18:00'
     },
+    autoCheckoutTime: {
+      type: String,
+      default: '19:00',
+      match: /^([01]\d|2[0-3]):[0-5]\d$/
+    },
+    enableAutoCheckout: {
+      type: Boolean,
+      default: true
+    },
     emergencyEscalationMinutes: {
       type: Number,
       default: 5

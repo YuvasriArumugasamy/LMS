@@ -104,6 +104,10 @@ export const sendDailyReportReminder = asyncHandler(async (req, res, next) => {
     return next(new AppError('Employee not found.', 404));
   }
 
+  if (req.user.role === 'TEAM_LEAD' && targetUser.reportingManager?.toString() !== req.user._id.toString()) {
+    return next(new AppError('You can only remind direct team members.', 403));
+  }
+
   const roleLabels = { CEO: 'CEO', TEAM_LEAD: 'Team Lead', HR: 'HR', ADMIN: 'Admin', EMPLOYEE: 'Employee' };
   const senderRole = roleLabels[req.user.role] || req.user.role;
   await Notification.safeCreate({
@@ -243,12 +247,20 @@ export const getEmployeeReportHistory = asyncHandler(async (req, res, next) => {
   const { userId } = req.params;
 
   const targetUser = await User.findById(userId)
-    .select('firstName lastName employeeId department role email profileImage designation')
+    .select('firstName lastName employeeId department role email profileImage designation reportingManager')
     .populate('department', 'name code')
     .populate('designation', 'title name');
 
   if (!targetUser) {
     return next(new AppError('Employee not found.', 404));
+  }
+
+  const isPrivilegedReviewer = ['CEO', 'ADMIN', 'HR'].includes(req.user.role);
+  const isOwner = targetUser._id.toString() === req.user._id.toString();
+  const isDirectTeamMember = req.user.role === 'TEAM_LEAD'
+    && targetUser.reportingManager?.toString() === req.user._id.toString();
+  if (!isPrivilegedReviewer && !isOwner && !isDirectTeamMember) {
+    return next(new AppError('You do not have access to this employee report history.', 403));
   }
 
   const reports = await DailyReport.find({ user: userId })
@@ -293,6 +305,13 @@ export const reviewDailyReport = asyncHandler(async (req, res, next) => {
   const report = await DailyReport.findById(id);
   if (!report) {
     return next(new AppError('Daily report not found.', 404));
+  }
+
+  if (req.user.role === 'TEAM_LEAD') {
+    const reportOwner = await User.findById(report.user).select('reportingManager');
+    if (reportOwner?.reportingManager?.toString() !== req.user._id.toString()) {
+      return next(new AppError('You can only review direct team reports.', 403));
+    }
   }
 
   // Append each reviewer's comment to the comments array (never overwrite old feedback)

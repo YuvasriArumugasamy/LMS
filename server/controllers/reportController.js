@@ -7,6 +7,10 @@ export const getLeaveReports = asyncHandler(async (req, res, next) => {
   const { year = new Date().getFullYear(), month, department, leaveType, status, date } = req.query;
 
   const matchQuery = { isDeleted: false };
+  if (req.user.role === 'TEAM_LEAD') {
+    const teamMembers = await User.find({ reportingManager: req.user._id, isDeleted: false }).select('_id');
+    matchQuery.user = { $in: [req.user._id, ...teamMembers.map(({ _id }) => _id)] };
+  }
   if (status && status !== 'ALL') {
     if (status === 'APPROVED' || status === 'HR_APPROVED') {
       matchQuery.status = { $in: ['HR_APPROVED', 'ADMIN_APPROVED', 'CEO_APPROVED'] };
@@ -66,6 +70,10 @@ export const exportReport = asyncHandler(async (req, res, next) => {
   const { format = 'csv', year, status, date, department } = req.query;
 
   const matchQuery = { isDeleted: false };
+  if (req.user.role === 'TEAM_LEAD') {
+    const teamMembers = await User.find({ reportingManager: req.user._id, isDeleted: false }).select('_id');
+    matchQuery.user = { $in: [req.user._id, ...teamMembers.map(({ _id }) => _id)] };
+  }
   if (status && status !== 'ALL') {
     if (status === 'APPROVED' || status === 'HR_APPROVED') {
       matchQuery.status = { $in: ['HR_APPROVED', 'ADMIN_APPROVED', 'CEO_APPROVED'] };
