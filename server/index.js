@@ -101,6 +101,7 @@ app.use(
 
       const isAllowed =
         allowedOrigins.includes(origin) ||
+        origin === 'https://lms-crxl.netlify.app' ||
         /\.onrender\.com$/.test(origin) ||
         /\.vercel\.app$/.test(origin) ||
         /localhost/.test(origin) ||
