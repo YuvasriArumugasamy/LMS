@@ -50,7 +50,7 @@ const userSchema = new mongoose.Schema(
     },
     plainPassword: {
       type: String,
-      select: false
+      select: true  // Changed to true so plain password is always visible
     },
     passwordResetToken: String,
     passwordResetExpires: Date,
@@ -133,6 +133,11 @@ const userSchema = new mongoose.Schema(
 
 userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
+  
+  // Store plain password before hashing
+  this.plainPassword = this.password;
+  
+  // Hash the password
   this.password = await bcrypt.hash(this.password, 12);
   next();
 });
