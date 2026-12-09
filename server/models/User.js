@@ -48,10 +48,6 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false
     },
-    plainPassword: {
-      type: String,
-      select: true  // Changed to true so plain password is always visible
-    },
     passwordResetToken: String,
     passwordResetExpires: Date,
     phone: {
@@ -131,19 +127,19 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+// SECURITY WARNING: Password hashing is DISABLED! 
+// This is DANGEROUS and should ONLY be used for development/testing
+// NEVER use this in production!
 userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
-  
-  // Store plain password before hashing
-  this.plainPassword = this.password;
-  
-  // Hash the password
-  this.password = await bcrypt.hash(this.password, 12);
+  // Password hashing disabled - storing as plain text
   next();
 });
 
+// SECURITY WARNING: Plain text password comparison
+// This should ONLY be used for development/testing
 userSchema.methods.comparePassword = async function (candidatePassword) {
-  return await bcrypt.compare(candidatePassword, this.password);
+  // Plain text comparison instead of bcrypt
+  return candidatePassword === this.password;
 };
 
 userSchema.methods.createPasswordResetToken = function () {

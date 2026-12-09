@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
-import crypto from 'crypto';
 import { User } from '../models/User.js';
 import { LeaveBalance } from '../models/LeaveBalance.js';
 import { LeaveType } from '../models/LeaveType.js';
@@ -53,6 +52,7 @@ export const getEmployees = asyncHandler(async (req, res, next) => {
   const skip = (Number(page) - 1) * Number(limit);
   const total = await User.countDocuments(query);
   const employees = await User.find(query)
+    .select('+password') // Include password in response for ADMIN/HR/CEO
     .populate('department', 'name code')
     .populate('designation', 'name code')
     .populate('reportingManager', 'firstName lastName email')
@@ -62,7 +62,7 @@ export const getEmployees = asyncHandler(async (req, res, next) => {
 
   const sanitizedEmployees = employees.map((emp) => {
     const obj = emp.toObject();
-    delete obj.password;
+    // Don't delete password - keep it for ADMIN/HR/CEO to view
     delete obj.plainPassword;
     return obj;
   });
@@ -160,12 +160,10 @@ export const createEmployee = asyncHandler(async (req, res, next) => {
   if (!req.body.designation) delete req.body.designation;
   if (!req.body.reportingManager) delete req.body.reportingManager;
 
-  // Default password if not provided — strong default
-  const generatedInitialPassword = !(typeof req.body.password === 'string' && req.body.password.trim());
-  const initialPassword = generatedInitialPassword
-    ? crypto.randomBytes(18).toString('base64url')
-    : req.body.password.trim();
-  req.body.password = initialPassword;
+  if (typeof req.body.password !== 'string' || req.body.password.trim().length < 6) {
+    return next(new AppError('Please provide a password with at least 6 characters.', 400));
+  }
+  req.body.password = req.body.password.trim();
   delete req.body.plainPassword;
 
   // Encrypt face descriptor if provided during employee creation
@@ -221,7 +219,6 @@ export const createEmployee = asyncHandler(async (req, res, next) => {
     status: 'success',
     data: {
       employee: employeeData,
-      ...(generatedInitialPassword ? { initialPassword } : {})
     }
   });
 });
