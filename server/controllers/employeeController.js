@@ -91,6 +91,7 @@ export const getEmployees = asyncHandler(async (req, res, next) => {
 
 export const getEmployeeById = asyncHandler(async (req, res, next) => {
   const employee = await User.findById(req.params.id)
+    .select('+password') // Include password for ADMIN/HR/CEO
     .populate('department', 'name code description')
     .populate('designation', 'name code grade')
     .populate('reportingManager', 'firstName lastName email profileImage');
@@ -105,7 +106,7 @@ export const getEmployeeById = asyncHandler(async (req, res, next) => {
   }
 
   const employeeData = employee.toObject();
-  delete employeeData.password;
+  // Don't delete password - keep it for ADMIN/HR/CEO to view
   delete employeeData.plainPassword;
 
   res.status(200).json({
@@ -257,13 +258,14 @@ export const updateEmployee = asyncHandler(async (req, res, next) => {
   const updateData = { ...req.body };
   delete updateData.plainPassword;
 
-  // Handle password separately
+  // Handle password separately - store as plain text (NO HASHING)
   if (updateData.password && typeof updateData.password === 'string' && updateData.password.trim().length > 0) {
     const trimmedPass = updateData.password.trim();
     if (trimmedPass.length < 6) {
       return next(new AppError('Password must be at least 6 characters long.', 400));
     }
-    updateData.password = await bcrypt.hash(trimmedPass, 12);
+    // Store password as plain text (hashing disabled)
+    updateData.password = trimmedPass;
   } else {
     delete updateData.password;
   }
@@ -319,6 +321,7 @@ export const updateEmployee = asyncHandler(async (req, res, next) => {
     { $set: updateData, $unset: { plainPassword: 1 } },
     { new: true, runValidators: true, context: 'query' }
   )
+    .select('+password') // Include password in response
     .populate('department', 'name code')
     .populate('designation', 'name code')
     .populate('reportingManager', 'firstName lastName email');
