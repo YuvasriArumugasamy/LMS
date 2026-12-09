@@ -30,7 +30,6 @@ import {
   ShieldCheck,
   Lock,
   EyeOff,
-  Info,
   X,
   Camera,
   CheckCircle,
@@ -249,10 +248,6 @@ export const Employees = () => {
       }
 
       const createResponse = await api.post('/employees', payload);
-      const initialPassword = createResponse.data?.data?.initialPassword;
-      if (initialPassword) {
-        alert(`Employee created. Share this temporary password securely; it will not be shown again:\n\n${initialPassword}`);
-      }
       setIsCreateModalOpen(false);
       setCapturedFaceDescriptor(null);
       fetchEmployees();
@@ -678,7 +673,7 @@ export const Employees = () => {
 
               <div>
                 <label className="block text-[10px] font-extrabold uppercase text-slate-500 tracking-wider mb-1.5">
-                  Password
+                  Password <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-purple-500 pointer-events-none" />
@@ -686,9 +681,10 @@ export const Employees = () => {
                     type={showPassword ? "text" : "password"}
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    placeholder="Default: 123456"
+                    placeholder="Enter password (minimum 6 characters)"
                     className="w-full pl-10 pr-10 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-purple-200/80 dark:border-slate-700 rounded-2xl text-xs sm:text-sm font-mono text-slate-900 dark:text-white outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all"
                     autoComplete="new-password"
+                    required
                   />
                   <button
                     type="button"
@@ -832,12 +828,6 @@ export const Employees = () => {
                 <Camera className="w-3.5 h-3.5" />
                 <span>{capturedFaceDescriptor ? 'Re-scan' : 'Scan Face'}</span>
               </button>
-            </div>
-
-            {/* Info Alert Box */}
-            <div className="bg-purple-50/80 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-900/40 rounded-2xl p-3.5 flex items-start sm:items-center gap-3 text-xs text-purple-700 dark:text-purple-300 font-semibold">
-              <Info className="w-5 h-5 text-purple-600 shrink-0 mt-0.5 sm:mt-0" />
-              <span>A temporary password will be generated. The employee can change it after their first login.</span>
             </div>
 
             {/* Modal Actions Footer */}

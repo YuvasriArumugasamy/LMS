@@ -52,15 +52,10 @@ const updateUserPassword = async () => {
     // Hash the password
     const hashedPassword = await bcrypt.hash(newPassword.trim(), 12);
     
-    // Update both hashed and plain password
+    // Store only the password hash.
     await User.updateOne(
       { _id: user._id },
-      { 
-        $set: { 
-          password: hashedPassword,
-          plainPassword: newPassword.trim()
-        } 
-      }
+      { $set: { password: hashedPassword }, $unset: { plainPassword: 1 } }
     );
 
     console.log('\n' + '='.repeat(60));
@@ -69,7 +64,7 @@ const updateUserPassword = async () => {
     console.log(`Employee ID: ${user.employeeId}`);
     console.log(`Name: ${user.firstName} ${user.lastName}`);
     console.log(`Email: ${user.email}`);
-    console.log(`New Password (plain text): ${newPassword.trim()}`);
+    console.log('Password saved as a secure hash.');
     console.log('='.repeat(60) + '\n');
 
     const continueUpdate = await question('Update another user? (y/n): ');

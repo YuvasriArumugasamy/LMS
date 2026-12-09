@@ -8,9 +8,9 @@
     "start": "node index.js",
     "dev": "node --watch index.js",
     "build": "cd ../client && npm install --include=dev && npm run build",
-    "add-plain-passwords": "node scripts/addPlainPasswords.js",
-    "reset-all-passwords": "node scripts/resetAllPasswords.js",
-    "update-password": "node scripts/updateUserPassword.js"
+    "update-password": "node scripts/updateUserPassword.js",
+    "backup-users": "node scripts/backupUsers.js",
+    "clear-plain-passwords": "node scripts/clearPlainPasswords.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
